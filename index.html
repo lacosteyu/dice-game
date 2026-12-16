@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>🎲 擲骰子遊戲 Dice Game</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: "PingFang TC", "Microsoft JhengHei", sans-serif;
+    background: linear-gradient(135deg, #1a1a2e, #16213e);
+    color: #eee; min-height: 100vh;
+    display: flex; flex-direction: column; align-items: center;
+    padding: 32px 16px;
+  }
+  h1 { font-size: 2rem; margin-bottom: 8px; }
+  .sub { color: #9aa5c4; margin-bottom: 28px; }
+  .controls { display: flex; gap: 12px; align-items: center; margin-bottom: 28px; flex-wrap: wrap; justify-content: center; }
+  select, button {
+    font-size: 1rem; padding: 10px 18px; border-radius: 10px; border: none; cursor: pointer;
+  }
+  select { background: #0f3460; color: #fff; }
+  #rollBtn {
+    background: #e94560; color: #fff; font-weight: bold; font-size: 1.15rem;
+    padding: 12px 36px; transition: transform .1s, background .2s;
+  }
+  #rollBtn:hover { background: #ff5c7a; }
+  #rollBtn:active { transform: scale(.96); }
+  #rollBtn:disabled { background: #555; cursor: wait; }
+  .dice-area { display: flex; gap: 18px; flex-wrap: wrap; justify-content: center; min-height: 110px; margin-bottom: 24px; }
+  .die {
+    width: 96px; height: 96px; background: #fff; border-radius: 18px;
+    display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr);
+    padding: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.45);
+  }
+  .die.rolling { animation: shake .12s infinite; }
+  @keyframes shake {
+    0% { transform: rotate(-6deg) translateY(0); }
+    50% { transform: rotate(6deg) translateY(-6px); }
+    100% { transform: rotate(-6deg) translateY(0); }
+  }
+  .pip { width: 18px; height: 18px; border-radius: 50%; background: transparent; align-self: center; justify-self: center; }
+  .pip.on { background: #1a1a2e; }
+  .pip.red { background: #e94560; }
+  .result { font-size: 1.4rem; min-height: 2rem; margin-bottom: 8px; text-align: center; }
+  .result b { color: #ffd166; }
+  .history { width: min(520px, 100%); margin-top: 20px; }
+  .history h2 { font-size: 1rem; color: #9aa5c4; margin-bottom: 10px; }
+  .history ul { list-style: none; }
+  .history li {
+    background: rgba(255,255,255,.06); border-radius: 8px;
+    padding: 8px 14px; margin-bottom: 6px; display: flex; justify-content: space-between;
+  }
+  .stats { color: #9aa5c4; margin-top: 14px; font-size: .95rem; }
+</style>
+</head>
+<body>
+  <h1>🎲 擲骰子遊戲</h1>
+  <p class="sub">Dice Game — 選好骰子數量，按下按鈕擲骰！</p>
+
+  <div class="controls">
+    <label for="count">骰子數量</label>
+    <select id="count">
+      <option value="1">1 顆</option>
+      <option value="2" selected>2 顆</option>
+      <option value="3">3 顆</option>
+      <option value="4">4 顆</option>
+      <option value="5">5 顆</option>
+    </select>
+    <button id="rollBtn">擲骰子！</button>
+  </div>
+
+  <div class="dice-area" id="diceArea"></div>
+  <div class="result" id="result">準備好了嗎？</div>
+  <div class="stats" id="stats"></div>
+
+  <div class="history">
+    <h2>歷史紀錄</h2>
+    <ul id="historyList"></ul>
+  </div>
+
+<script>
+  // 每個點數對應 3x3 格子中要亮起的位置 (0-8)
+  const PIPS = {
+    1: [4],
+    2: [0, 8],
+    3: [0, 4, 8],
+    4: [0, 2, 6, 8],
+    5: [0, 2, 4, 6, 8],
+    6: [0, 2, 3, 5, 6, 8]
+  };
+  const diceArea = document.getElementById('diceArea');
+  const resultEl = document.getElementById('result');
+  const statsEl = document.getElementById('stats');
+  const historyList = document.getElementById('historyList');
+  const rollBtn = document.getElementById('rollBtn');
+  const countSel = document.getElementById('count');
+  let rolls = 0, totalSum = 0;
+
+  function makeDie(value) {
+    const die = document.createElement('div');
+    die.className = 'die';
+    for (let i = 0; i < 9; i++) {
+      const pip = document.createElement('div');
+      pip.className = 'pip';
+      if (PIPS[value].includes(i)) pip.classList.add(value === 1 ? 'red' : 'on');
+      die.appendChild(pip);
+    }
+    return die;
+  }
+
+  function render(values, rolling) {
+    diceArea.innerHTML = '';
+    values.forEach(v => {
+      const die = makeDie(v);
+      if (rolling) die.classList.add('rolling');
+      diceArea.appendChild(die);
+    });
+  }
+
+  function rollOnce() {
+    return Math.floor(Math.random() * 6) + 1;
+  }
+
+  function describe(values) {
+    const sum = values.reduce((a, b) => a + b, 0);
+    let note = '';
+    if (values.length >= 2 && values.every(v => v === values[0])) {
+      note = values.length === 2 ? '🎉 豹子！' : '🎉 全部相同！';
+    } else if (values.length === 2 && sum === 7) {
+      note = '🍀 幸運 7！';
+    }
+    return { sum, note };
+  }
+
+  rollBtn.addEventListener('click', () => {
+    const n = parseInt(countSel.value, 10);
+    rollBtn.disabled = true;
+    resultEl.textContent = '擲骰中…';
+    let ticks = 0;
+    const timer = setInterval(() => {
+      render(Array.from({ length: n }, rollOnce), true);
+      if (++ticks >= 10) {
+        clearInterval(timer);
+        const values = Array.from({ length: n }, rollOnce);
+        render(values, false);
+        const { sum, note } = describe(values);
+        resultEl.innerHTML = `擲出 ${values.join(' + ')} = <b>${sum}</b> ${note}`;
+        rolls++; totalSum += sum;
+        statsEl.textContent = `共擲了 ${rolls} 次，總點數 ${totalSum}，平均 ${(totalSum / rolls).toFixed(1)}`;
+        const li = document.createElement('li');
+        li.innerHTML = `<span>#${rolls}　${values.join(', ')}</span><span>合計 ${sum}</span>`;
+        historyList.prepend(li);
+        while (historyList.children.length > 10) historyList.lastChild.remove();
+        rollBtn.disabled = false;
+      }
+    }, 70);
+  });
+
+  render([6, 6], false);
+</script>
+</body>
+</html>
